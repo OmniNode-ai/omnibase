@@ -1,0 +1,57 @@
+schema_version: 1.0.0
+ticket_id: OMN-20123
+title: "omnibase guides and install.sh agree that the default path needs no Docker"
+summary: "Docker is not a prerequisite of the default local install path; it is needed only by the docker path. docs/GETTING_STARTED.md states this, install.sh checks Docker only on the docker path, and a clean host with no Docker installs the local path. The checks run tests/test_install_paths.sh where Docker is absent: directly on a host whose /usr/bin and /bin hold no docker, otherwise in a clean ubuntu:24.04 container."
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+requirements:
+- id: req-omn20123-docker-optional
+  statement: "The default omnibase install path needs no Docker, and the guides and the installer say the same."
+  acceptance:
+  - id: AC1
+    statement: 'AC1: One decision is recorded on whether Docker is a prerequisite of the default `make install` path, cited from docs/GETTING_STARTED.md (the README links to the knowledge base) -- falsifier: GETTING_STARTED and `install.sh` disagreeing on whether Docker is required, checked by `bash tests/test_install_paths.sh` in omnibase on a host with no Docker'
+  - id: AC2
+    statement: 'AC2: If Docker is not required, `install.sh` treats docker and docker-compose as optional at the prerequisite step and prints which later targets need them -- falsifier: `install.sh` exiting at its prerequisite check on a host with no docker while GETTING_STARTED says the default path does not require it'
+  - id: AC3
+    statement: 'AC3: README and GETTING_STARTED state that the default local path needs no Docker and that Docker is required only by the docker install path -- falsifier: bash tests/test_install_paths.sh in omnibase failing its GETTING_STARTED/README agreement check'
+  - id: AC4
+    statement: 'AC4: The requirements table, the prerequisite check and the guides agree, proven on a clean host with no Docker -- falsifier: a clean-host run whose outcome differs from what GETTING_STARTED told the reader to expect'
+evidence_requirements:
+- kind: tests
+  description: "tests/test_install_paths.sh drives the real install.sh with stub tools in scratch copies, with and without Docker, and checks that GETTING_STARTED agrees with the installer; tests/clean_host_install_no_docker.sh installs the local path from GitHub on a clean ubuntu:24.04 container."
+  command: "bash tests/test_install_paths.sh"
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+- id: dod-omn20123-ac1-ac2-installer-and-guide-agree
+  description: "With no Docker on PATH, the default and --path local installs complete and write the in-memory runtime configuration, --path docker without Docker is refused at the prerequisite check naming docker, and GETTING_STARTED describes the three paths and scopes Docker to the docker path. Fails before omnibase#18 (6b364a04293bb5ae9040ec40ee029a687e6c2eee), where the test does not exist and install.sh refuses a host with no Docker."
+  source: manual
+  binds_ac:
+  - AC1
+  - AC2
+  checks:
+  - check_type: command
+    check_value: 'bash -c ''if PATH=/usr/bin:/bin command -v docker >/dev/null 2>&1; then docker run --rm -v "$PWD":/src:ro ubuntu:24.04 bash -c "cp -r /src /w && cd /w && bash tests/test_install_paths.sh"; else bash tests/test_install_paths.sh; fi'''
+    cwd: .
+- id: dod-omn20123-ac3-guides-scope-docker
+  description: "The GETTING_STARTED/README agreement check (scenario 9 of tests/test_install_paths.sh): GETTING_STARTED names the three paths, has the Needs Docker column, says Docker is only for the docker path, and the README points to the knowledge base. A guide line that makes Docker required for the default path fails it."
+  source: manual
+  binds_ac:
+  - AC3
+  checks:
+  - check_type: command
+    check_value: 'bash -c ''if PATH=/usr/bin:/bin command -v docker >/dev/null 2>&1; then docker run --rm -v "$PWD":/src:ro ubuntu:24.04 bash -c "cp -r /src /w && cd /w && bash tests/test_install_paths.sh"; else bash tests/test_install_paths.sh; fi'''
+    cwd: .
+- id: dod-omn20123-ac4-clean-host-no-docker
+  description: "A clean ubuntu:24.04 container with no docker binary and no socket (checked first) clones omnibase main from GitHub and runs ./install.sh --path local with no terminal; the install exits 0 and prints no missing-prerequisite line for Docker. Needs Docker on the verifying host to start the container and network to clone, so only the local Done gate runs it."
+  source: manual
+  execution_scope: local_done_gate
+  binds_ac:
+  - AC4
+  checks:
+  - check_type: command
+    check_value: 'docker run --rm -v "$PWD/tests/clean_host_install_no_docker.sh":/run.sh:ro ubuntu:24.04 bash /run.sh'
+    cwd: .
