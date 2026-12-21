@@ -1,0 +1,34 @@
+schema_version: 1.0.0
+ticket_id: OMN-21284
+title: "Retired repositories leave the omnibase registry list and installer scripts"
+summary: "repos.yaml no longer lists onex_change_control, and a test refuses a retired repository named in repos.yaml, install.sh, Makefile or scripts/."
+is_seam_ticket: false
+interface_change: false
+interfaces_touched: []
+delivers:
+- AC2
+requirements:
+- id: req-omn21284-retired-names-refused
+  statement: "No sync script or registry list of omnibase names a retired repository."
+  acceptance:
+  - id: AC2
+    statement: 'AC2: a registry-wide test refuses a retired repository named in any sync script or registry list -- falsifier: pytest over fixture sync scripts naming onex_change_control'
+  rationale: "A retired entry in repos.yaml made a host reconcile pass refuse to run."
+evidence_requirements:
+- kind: tests
+  description: "tests/test_retired_repositories.py writes fixture sync scripts and a fixture repos.yaml naming retired repositories and asserts each is refused, then asserts this repository names none."
+  command: "python3 tests/test_retired_repositories.py"
+emergency_bypass:
+  enabled: false
+  justification: ""
+  follow_up_ticket_id: ""
+dod_evidence:
+- id: dod-omn21284-ac2-retired-names-refused
+  description: "The fixture cases refuse onex_change_control and omnibase_compat in sync scripts and repos.yaml, and the whole-repository case fails at 66462b766eebd30480b6fa773a857e207bce78ba, where repos.yaml lists onex_change_control."
+  source: manual
+  binds_ac:
+  - AC2
+  checks:
+  - check_type: command
+    check_value: "uv run pytest tests/test_retired_repositories.py -q"
+    cwd: .

@@ -16,5 +16,11 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
+      - id: no-retired-repositories
+        name: No retired repository in a sync script or registry list (OMN-21284)
+        entry: python3 tests/test_retired_repositories.py
+        language: system
+        pass_filenames: false
+        always_run: true
 
 default_stages: [pre-commit]
