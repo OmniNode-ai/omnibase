@@ -256,7 +256,6 @@ The ONEX platform is a distributed node-based system:
 - **omniintelligence** provides AI-powered analysis nodes (intent detection, drift, review)
 - **omnimemory** handles document ingestion and semantic search
 - **omnimarket** provides Market skill nodes, resolved via `onex skill` from a co-install into the `omnibase_infra` venv
-- **onex_change_control** enforces governance and drift detection
 
 ## Troubleshooting
 
