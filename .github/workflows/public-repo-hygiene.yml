@@ -32,10 +32,25 @@ name: Public Repo Hygiene
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: [main]
 
 jobs:
+  draft-refusal:
+    name: Draft refused
+    if: github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Refuse a draft
+        id: draft-refusal
+        if: github.event.pull_request.draft
+        run: |
+          echo "::error::This pull request is a draft. Mark it ready for review to run the tests."
+          exit 1
+
   pre-commit:
+    if: ${{ !github.event.pull_request.draft }}
     name: pre-commit
     runs-on: ubuntu-latest
     permissions:
@@ -56,14 +71,20 @@ jobs:
 
       - name: Run installer regression hooks (OMN-17427)
         run: python -m pre_commit run --all-files
+      - name: Draft pull requests run one quick check only (OMN-26815)
+        run: |
+          python -m pip install "pytest==8.3.3" "PyYAML==6.0.2"
+          python -m pytest --noconftest -c /dev/null --rootdir=. -p no:cacheprovider tests/ci/test_draft_runs_nothing_omn26815.py -q
 
   public-repo-hygiene:
+    if: ${{ !github.event.pull_request.draft }}
     uses: OmniNode-ai/omniclaude/.github/workflows/public-repo-hygiene-reusable.yml@6ccd525e2b6390869d18f8e00d1b36294aa5550a
     with:
       mode: report
     secrets: inherit
 
   ignore-baseline:
+    if: ${{ !github.event.pull_request.draft }}
     name: ignore-baseline
     runs-on: ubuntu-latest
     permissions:
