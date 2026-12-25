@@ -4,7 +4,7 @@
 #
 # install.sh provides a supported Python instead of stopping on an old one
 # (OMN-21167). Stub `python3`, `uv` and `brew` on a hermetic PATH stand in for
-# the host; `uname` reports Apple Silicon so the Intel from-source check is
+# the host; `uname` reports Apple Silicon so the Intel platform check is
 # skipped. The stub uv records every call with the UV_PYTHON it was given.
 #   A  python3 3.11, uv can install a managed Python   -> exit 0, the managed
 #      Python is UV_PYTHON for every sync and named in the runtime configuration
