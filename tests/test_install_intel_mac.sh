@@ -2,11 +2,14 @@
 # SPDX-FileCopyrightText: 2025 OmniNode.ai Inc.
 # SPDX-License-Identifier: MIT
 #
-# install.sh detects Intel macOS before any clone or package install.
+# install.sh stops on Intel macOS before any clone or package install (OMN-20120).
 # A stub `uname` on PATH reports the platform; a stub `uv` records every call.
-#   A  Intel macOS, no Homebrew/Rust   -> exit != 0, commands named, uv never called
-#   B  Intel macOS, prerequisites ok   -> proceeds, OPENSSL_DIR exported to uv
-#   C  Apple Silicon macOS             -> no Intel notice
+#   A  Intel macOS, no Homebrew/Rust          -> exit != 0, supported platforms and the
+#                                                container named, uv never called
+#   B  Intel macOS, Homebrew/Rust/OpenSSL ok  -> the same stop: it never reaches a source build
+#   C  Apple Silicon macOS                    -> no Intel notice, exit 0
+#   D  x86_64 shell under Rosetta             -> exit != 0, told to open a native terminal,
+#                                                not told the Mac is unsupported
 # Usage: bash tests/test_install_intel_mac.sh
 set -euo pipefail
 
@@ -16,7 +19,7 @@ trap 'rm -rf "$WORK"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 stage() {
-    # $1 name, $2 uname -m, $3 with_intel_prereqs (yes|no)
+    # $1 name, $2 uname -m, $3 with_intel_prereqs (yes|no), $4 under_rosetta (yes|no)
     local root="$WORK/$1"
     mkdir -p "$root/repos" "$root/bin" "$root/openssl/include/openssl"
     cp "$HERE/install.sh" "$HERE/repos.yaml" "$HERE/.env.example" "$root/"
@@ -30,10 +33,9 @@ stage() {
 #!/usr/bin/env bash
 case "\${1:-}" in -s) echo Darwin;; -m) echo $2;; *) echo Darwin;; esac
 EOS
-    cat > "$root/bin/sysctl" <<'EOS'
-#!/usr/bin/env bash
-echo 0
-EOS
+    local translated=0
+    [ "${4:-no}" = yes ] && translated=1
+    printf '#!/usr/bin/env bash\necho %s\n' "$translated" > "$root/bin/sysctl"
     cat > "$root/bin/xcode-select" <<'EOS'
 #!/usr/bin/env bash
 echo /Library/Developer/CommandLineTools
@@ -64,30 +66,45 @@ run_install() {
     echo "$rc"
 }
 
+# The stop every Intel Mac gets, with or without the old from-source prerequisites.
+expect_intel_stop() {
+    local name="$1" root="$2" log="$3" rc="$4"
+    [ "$rc" -ne 0 ] || fail "$name: install.sh exited 0 on Intel macOS"
+    grep -q "Intel macOS is not supported yet" "$log" || fail "$name: no not-supported message"
+    grep -q "Apple Silicon macOS, and Linux on x86_64 or arm64" "$log" || fail "$name: supported platforms not named"
+    grep -q "Linux container" "$log" || fail "$name: container alternative not named"
+    [ ! -e "$root/uv.calls" ] || fail "$name: reached uv before stopping"
+    grep -q "Cloning\|Building Python" "$log" && fail "$name: reached clone or build step"
+    grep -q "from-source prerequisites found" "$log" && fail "$name: took the old from-source path"
+    return 0
+}
+
 # A ------------------------------------------------------------------
-a="$(stage a x86_64 no)"
+a="$(stage a x86_64 no no)"
 rc="$(run_install "$a" "$WORK/a.log")"
 echo "A intel, no prerequisites: exit=$rc"
-[ "$rc" -ne 0 ] || fail "A: install.sh exited 0 without the from-source prerequisites"
-grep -q "Intel macOS detected" "$WORK/a.log" || fail "A: no Intel notice"
-grep -q "brew install rust" "$WORK/a.log" || fail "A: Rust command not named"
-grep -q "Homebrew" "$WORK/a.log" || fail "A: Homebrew not named"
-[ ! -e "$a/uv.calls" ] || fail "A: reached uv before stopping"
-grep -q "Cloning\|Building Python" "$WORK/a.log" && fail "A: reached clone or build step"
+expect_intel_stop A "$a" "$WORK/a.log" "$rc"
 
 # B ------------------------------------------------------------------
-b="$(stage b x86_64 yes)"
+b="$(stage b x86_64 yes no)"
 rc="$(run_install "$b" "$WORK/b.log")"
-echo "B intel, prerequisites present: exit=$rc"
-[ "$rc" -eq 0 ] || { cat "$WORK/b.log"; fail "B: exit $rc with prerequisites present"; }
-grep -q "from-source prerequisites found" "$WORK/b.log" || fail "B: no prerequisites-found notice"
-grep -q "sync.*OPENSSL_DIR=$b/openssl" "$b/uv.calls" || fail "B: uv did not receive OPENSSL_DIR"
+echo "B intel, from-source prerequisites present: exit=$rc"
+expect_intel_stop B "$b" "$WORK/b.log" "$rc"
 
 # C ------------------------------------------------------------------
-c="$(stage c arm64 no)"
+c="$(stage c arm64 no no)"
 rc="$(run_install "$c" "$WORK/c.log")"
 echo "C apple silicon: exit=$rc"
 grep -q "Intel macOS" "$WORK/c.log" && fail "C: Intel notice on arm64"
 [ "$rc" -eq 0 ] || fail "C: exit $rc on arm64"
+
+# D ------------------------------------------------------------------
+d="$(stage d x86_64 no yes)"
+rc="$(run_install "$d" "$WORK/d.log")"
+echo "D x86_64 shell under Rosetta: exit=$rc"
+[ "$rc" -ne 0 ] || fail "D: install.sh exited 0 under Rosetta"
+grep -q "running under Rosetta" "$WORK/d.log" || fail "D: no Rosetta message"
+grep -q "not supported yet" "$WORK/d.log" && fail "D: told an Apple Silicon Mac it is unsupported"
+[ ! -e "$d/uv.calls" ] || fail "D: reached uv before stopping"
 
 echo "PASS"
